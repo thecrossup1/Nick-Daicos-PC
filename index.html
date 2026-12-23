@@ -1300,7 +1300,18 @@ function save(){
     syncUpdatePushState();
   }catch(e){ alert('Save failed — localStorage may be full. Try removing large uploaded images.'); }
 }
-function load(){ try{ const d=localStorage.getItem(STORAGE_KEY); if(d) coll=JSON.parse(d); }catch(e){} }
+// Cards added before TCDB lists them are keyed year_set_num; once a tcdb_url is backfilled
+// the key changes. Move any legacy-keyed entry to the card's tcdb_url key so status/price/etc. follow it.
+function migrateKeys(){
+  let moved=0;
+  CARDS.forEach(c=>{
+    if(!c.tcdb_url) return;
+    const legacy=`${c.year}_${c.set}_${c.num}`;
+    if(coll[legacy] && !coll[c.tcdb_url]){ coll[c.tcdb_url]=coll[legacy]; delete coll[legacy]; moved++; }
+  });
+  return moved;
+}
+function load(){ try{ const d=localStorage.getItem(STORAGE_KEY); if(d) coll=JSON.parse(d); }catch(e){} if(migrateKeys()>0) save(); }
 function updateBackupLabel(){
   const ts=localStorage.getItem(BACKUP_TS_KEY);
   const savedHash=localStorage.getItem(BACKUP_SAVE_HASH_KEY);
@@ -1392,6 +1403,7 @@ function parseRestoreFile(file){
 function confirmRestore(){
   if(!pendingRestore) return;
   coll=pendingRestore.collection;
+  migrateKeys();
   save();
   localStorage.setItem(BACKUP_TS_KEY, Date.now().toString());
   localStorage.setItem(BACKUP_SAVE_HASH_KEY, collHash());
@@ -1934,7 +1946,7 @@ function confirmOddsImport(){
   alert(`Odds imported successfully! ${Object.keys(pendingOddsData).length} cards updated.`);
   pendingOddsData = null;
 }
-const CHECKLIST_VERSION = '2026-12-23';
+const CHECKLIST_VERSION = '2026-12-23b';
 function openAdminModal(){
   document.getElementById('adminVersion').textContent = CHECKLIST_VERSION;
   const total = CARDS.length;
@@ -2209,6 +2221,7 @@ async function syncPullAndRestore(){
   const wish = Object.values(data.collection).filter(v=>v.status==='wishlist').length;
   if(!confirm(`Cloud data (saved ${cloudDate}): ${owned} owned, ${wish} wishlist.\n\nReplace your current local data with this?`)) return;
   coll = data.collection;
+  migrateKeys();
   save();
   localStorage.setItem(BACKUP_TS_KEY, Date.now().toString());
   localStorage.setItem(BACKUP_SAVE_HASH_KEY, collHash());
@@ -2242,6 +2255,7 @@ async function syncAutoCheck(){
     }
     if(confirm(`☁ Cloud data is newer (saved ${cloudDate}, ${ownedCloud} owned).\n\nRestore cloud data to this device?`)){
       coll = data.collection;
+      migrateKeys();
       save();
       localStorage.setItem(BACKUP_TS_KEY, Date.now().toString());
       localStorage.setItem(BACKUP_SAVE_HASH_KEY, collHash());
